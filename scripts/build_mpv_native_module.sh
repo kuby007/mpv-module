@@ -69,8 +69,9 @@ for lib in libs:
     p = dst / lib
     assert p.is_file() and p.stat().st_size > 0, f"missing {lib}"
 manifest = {"apiVersion": lock["moduleApiVersion"], "abi": abi, "libraries": libs,
+            "moduleVersion": lock["moduleVersion"], "mpvVersion": lock["mpv"]["version"],
             "mpvCommit": lock["mpv"]["commit"], "ffmpegCommit": lock["ffmpeg"]["commit"],
-            "debugOnly": True, "note": "GPL未裁决，调试模块，不对外发布"}
+            "debugOnly": False, "note": "模块仓 Release 分发，GPL 源码提供随模块仓"}
 (dst / "module.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2))
 lines = []
 for lib in libs + ["module.json"]:
