@@ -94,12 +94,12 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
     JNIEnv *env = NULL;
     if ((*vm)->GetEnv(vm, (void **) &env, JNI_VERSION_1_6) != JNI_OK) return JNI_ERR;
     jclass cls = (*env)->FindClass(env, "com/fongmi/android/tv/player/engine/MpvNative");
-    if (!cls) return JNI_ERR;
+    if (!cls) { (*env)->ExceptionClear(env); return JNI_ERR; }
     g_native_cls = (*env)->NewGlobalRef(env, cls);
     g_dispatch_event = (*env)->GetStaticMethodID(env, cls, "dispatchEvent", "(IJLjava/lang/String;)V");
     g_dispatch_property = (*env)->GetStaticMethodID(env, cls, "dispatchProperty",
                                                      "(Ljava/lang/String;Ljava/lang/String;)V");
-    if (!g_dispatch_event || !g_dispatch_property) return JNI_ERR;
+    if (!g_dispatch_event || !g_dispatch_property) { (*env)->ExceptionClear(env); return JNI_ERR; }
     /* FFmpeg 层需要 JVM 才能 ANativeWindow_fromSurface（见文件头契约） */
     typedef int (*set_vm_fn)(void *);
     set_vm_fn set_vm = (set_vm_fn) dlsym(RTLD_DEFAULT, "av_jni_set_java_vm");
@@ -269,10 +269,18 @@ Java_com_fongmi_android_tv_player_engine_MpvNative_attachSurface(JNIEnv *env, jc
                                                                  jobject surface) {
     (void) cls;
     if (!g_mpv || !surface) return;
-    if (g_surface) (*env)->DeleteGlobalRef(env, g_surface);
+    jobject old = g_surface;
     g_surface = (*env)->NewGlobalRef(env, surface);
     int64_t wid = (int64_t) (intptr_t) g_surface;
-    mpv_set_property(g_mpv, "wid", MPV_FORMAT_INT64, &wid);
+    /* 先把 wid 改指向新引用，确认后再删旧引用，消除 use-after-free 窗口 */
+    if (mpv_set_property(g_mpv, "wid", MPV_FORMAT_INT64, &wid) < 0 && old) {
+        int64_t old_wid = (int64_t) (intptr_t) old;
+        mpv_set_property(g_mpv, "wid", MPV_FORMAT_INT64, &old_wid);
+        (*env)->DeleteGlobalRef(env, g_surface);
+        g_surface = old;
+        return;
+    }
+    if (old) (*env)->DeleteGlobalRef(env, old);
 }
 
 JNIEXPORT void JNICALL
