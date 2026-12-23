@@ -35,12 +35,14 @@ cp magnet/plugin.json magnet/NOTICE dist/pkg/
 LIC="$(cd magnet/src && go env GOMODCACHE)/github.com/anacrolix/torrent@v1.53.3/LICENSE"
 cp "$LIC" dist/pkg/LICENSE
 
-# 导出符号自检：dm_* 十函数必须齐
+# 导出符号自检：dm_* 十函数必须齐（先捕获再 grep，避 grep -q 早退
+# 致 nm SIGPIPE + pipefail 误判缺导出）
 for abi in arm64-v8a armeabi-v7a; do
+  symbols="$("$TOOLCHAIN/llvm-nm" -D "dist/pkg/lib/$abi/libmagnet.so")"
   for sym in dm_abi_version dm_version dm_init dm_parse dm_poll \
              dm_start dm_stats dm_stop dm_dispose dm_free; do
-    "$TOOLCHAIN/llvm-nm" -D "dist/pkg/lib/$abi/libmagnet.so" \
-      | grep -q " T $sym\$" || { echo "缺导出 $abi $sym" >&2; exit 1; }
+    grep -q " T $sym\$" <<<"$symbols" \
+      || { echo "缺导出 $abi $sym" >&2; exit 1; }
   done
 done
 
