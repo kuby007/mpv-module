@@ -17,7 +17,7 @@ build_abi() {
   mkdir -p "dist/pkg/lib/$abi"
   ( cd magnet/src
     env GOOS=android GOARCH="$goarch" ${goarm:+GOARM="$goarm"} \
-    CGO_ENABLED=1 CC="$TOOLCHAIN/$cc" \
+    CGO_ENABLED=1 CC="$TOOLCHAIN/$cc" CXX="$TOOLCHAIN/${cc%clang}clang++" \
     go build -buildmode=c-shared -trimpath \
       -ldflags="-s -w" \
       -o "../../dist/pkg/lib/$abi/libmagnet.so" . )
