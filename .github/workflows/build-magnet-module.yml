@@ -2,6 +2,8 @@ name: build-magnet-module
 # 磁力模块与 MPV 模块同仓（kuby007/mpv-module）：
 # 手动派发构建双 ABI so，打包 magnet-<version>.zip 发 Release，
 # 供 MuseTV 自有市场（kuby007/musetv-modules）登记下载。
+# 磁力 Release 恒为 prerelease：本仓 latest 归 MPV 模块，
+# 老用户 releases/latest/download/mpv-module-<abi>.zip 必须永远有效。
 on:
   workflow_dispatch:
     inputs:
@@ -42,7 +44,9 @@ jobs:
             "dist/magnet-${{ inputs.version }}.zip" \
             "dist/magnet-${{ inputs.version }}.zip.sha256" \
             --title "magnet module v${{ inputs.version }}" \
+            --prerelease \
             --notes "MuseTV 自写磁力模块：dm_init 幂等、stop 只停会话可重 init；anacrolix/torrent v1.53.3 (MPL-2.0)，源码 magnet/src。" \
-            || gh release upload "magnet-v${{ inputs.version }}" \
+          || { gh release upload "magnet-v${{ inputs.version }}" \
             "dist/magnet-${{ inputs.version }}.zip" \
-            "dist/magnet-${{ inputs.version }}.zip.sha256" --clobber
+            "dist/magnet-${{ inputs.version }}.zip.sha256" --clobber \
+            && gh release edit "magnet-v${{ inputs.version }}" --prerelease; }
