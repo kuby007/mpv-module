@@ -1,0 +1,21 @@
+{
+  "format": 2,
+  "name": "magnet",
+  "pluginVersion": "1.1.0",
+  "kind": "so",
+  "component": "anacrolix-torrent",
+  "componentVersion": "1.53.3",
+  "abis": ["arm64-v8a", "armeabi-v7a"],
+  "artifacts": {
+    "native": {
+      "libs": {
+        "android": {
+          "arm64-v8a": "lib/<abi>/libmagnet.so",
+          "armeabi-v7a": "lib/<abi>/libmagnet.so"
+        }
+      }
+    }
+  },
+  "provides": [{ "kind": "native-lib", "id": "magnet" }],
+  "platforms": ["android"]
+}

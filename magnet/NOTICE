@@ -1,0 +1,11 @@
+磁力播放插件（MuseTV 自有模块，与 MPV 模块同仓 kuby007/mpv-module）
+
+本插件由两部分组成：
+1. 本仓自写 Go C ABI 外壳与流式服务（magnet/src，clean-room 自写）；
+2. 第三方库 github.com/anacrolix/torrent v1.53.3（Mozilla Public License 2.0）。
+
+MPL-2.0 全文见随包 LICENSE（构建时从 Go 模块缓存复制）。
+对应源码：https://github.com/kuby007/mpv-module/tree/main/magnet/src
+
+dm_init 幂等、dm_stop/dm_dispose 只停会话不关引擎，停后可重 init/parse。
+本插件仅提供 BitTorrent 传输与本地流服务，不内置、不索引、不提供任何内容。
