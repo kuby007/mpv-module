@@ -16,7 +16,7 @@ build_abi() {
   echo "== $abi ($goarch) =="
   mkdir -p "dist/pkg/lib/$abi"
   ( cd magnet/src
-    GOOS=android GOARCH="$goarch" ${goarm:+GOARM="$goarm"} \
+    env GOOS=android GOARCH="$goarch" ${goarm:+GOARM="$goarm"} \
     CGO_ENABLED=1 CC="$TOOLCHAIN/$cc" \
     go build -buildmode=c-shared -trimpath \
       -ldflags="-s -w" \
