@@ -47,7 +47,7 @@ var publicTrackers = []string{
 
 const (
 	abiVersion    = 1
-	moduleVersion = "1.1.1"
+	moduleVersion = "1.1.2"
 	engineName    = "anacrolix/torrent"
 )
 
@@ -56,6 +56,11 @@ type fileEntry struct {
 	Name  string `json:"name"`
 	Size  int64  `json:"size"`
 	Ext   string `json:"ext"`
+	// Completed 已校验落盘字节（离线直下进度口径，
+	// 非顺序流已拷贝字节）；Path 为 saveDir 内相对路径，
+	// 宿主完成拷贝成品时定位文件，须做目录内校验。
+	Completed int64  `json:"completed"`
+	Path      string `json:"path,omitempty"`
 }
 
 type snapshot struct {
@@ -305,10 +310,12 @@ func (e *engine) snapshotLocked(s *session) snapshot {
 	for i, f := range files {
 		name := f.DisplayPath()
 		snap.Files = append(snap.Files, fileEntry{
-			Index: i,
-			Name:  name,
-			Size:  f.Length(),
-			Ext:   strings.TrimPrefix(strings.ToLower(filepath.Ext(name)), "."),
+			Index:     i,
+			Name:      name,
+			Size:      f.Length(),
+			Ext:       strings.TrimPrefix(strings.ToLower(filepath.Ext(name)), "."),
+			Completed: f.BytesCompleted(),
+			Path:      f.Path(),
 		})
 		total += f.Length()
 		done += f.BytesCompleted()
@@ -460,6 +467,38 @@ func dm_start(handle *C.char, fileIndex C.int) *C.char {
 		snap.URL = fmt.Sprintf("http://127.0.0.1:%d/stream/%s", port, token)
 		snap.StreamURL = snap.URL
 		return reply(snap)
+	})
+}
+
+// dm_download 离线直下（1.1.2）：只下目标文件全部分片
+// （anacrolix File.Download，稀有片优先并行抓取），不经
+// 本机 HTTP 顺序流拷贝。此前宿主以 FileDownloader 顺序读
+// 流落成品：早期分片缺失时整链停在 0B/s，后段分片已到
+// 也用不上，慢种/冷门种下载远差于正常 BT 客户端。宿主
+// 轮询 dm_poll 的 files[].completed 报进度，完成
+// （completed>=size）后按 files[].path 拷贝成品。
+//
+//export dm_download
+func dm_download(handle *C.char, fileIndex C.int) *C.char {
+	return guard(func() *C.char {
+		s := lookup(goStr(handle))
+		if s == nil || s.t == nil {
+			return errReply("dm_download: unknown handle")
+		}
+		select {
+		case <-s.t.GotInfo():
+		case <-time.After(8 * time.Second):
+			return errReply("dm_download: metadata not ready")
+		}
+		files := s.t.Files()
+		idx := int(fileIndex)
+		if idx < 0 || idx >= len(files) {
+			return errReply("dm_download: file index %d out of range", idx)
+		}
+		files[idx].Download()
+		eng.mu.Lock()
+		defer eng.mu.Unlock()
+		return reply(eng.snapshotLocked(s))
 	})
 }
 
