@@ -35,9 +35,19 @@ import (
 	"github.com/anacrolix/torrent/metainfo"
 )
 
+// publicTrackers 公共 tracker（与磁力自带 tr= 合并）。
+var publicTrackers = []string{
+	"udp://tracker.opentrackr.org:1337/announce",
+	"udp://open.stealth.si:80/announce",
+	"udp://tracker.torrent.eu.org:451/announce",
+	"udp://exodus.desync.com:6969/announce",
+	"udp://tracker.moeking.me:6969/announce",
+	"https://tracker.tamersunion.org:443/announce",
+}
+
 const (
 	abiVersion    = 1
-	moduleVersion = "1.1.0"
+	moduleVersion = "1.1.1"
 	engineName    = "anacrolix/torrent"
 )
 
@@ -148,6 +158,10 @@ func (e *engine) ensureClientLocked(saveDir string) error {
 	cfg.ListenPort = 0 // 随机端口，避免残留占用
 	cfg.NoUpload = false
 	cfg.DisableIPv6 = false
+	// 冷门种 peer 少：放宽单种连接上限多抓 peer
+	// （默认 established 50/half-open 25，下载尤甚）
+	cfg.EstablishedConnsPerTorrent = 100
+	cfg.HalfOpenConnsPerTorrent = 50
 	// 边下边播优先：允许无 tracker 时靠 DHT/PEX 找种（默认开）
 	client, err := torrent.NewClient(cfg)
 	if err != nil {
@@ -203,13 +217,49 @@ func (e *engine) serveStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f := files[target.index]
-	f.Download()
 	reader := f.NewReader()
 	defer reader.Close()
-	reader.SetReadahead(8 << 20)
+	if r.URL.Query().Get("dl") == "1" {
+		// 离线下载：全文件预读窗口并行抓片。播放的
+		// 窗口顺序消费是下载 0B/s/极慢主因之一：
+		// 窗口外分片不请求，速度被单片延迟锁死。
+		f.Download()
+		reader.SetReadahead(f.Length())
+	} else {
+		// 播放不 Download() 全文件：3G+ 全片同优先级
+		// 稀释 peer 请求，首片/索引片排队等整片校验，
+		// 起播被播放器读超时杀。只抓 reader 窗口，
+		// 窗口放宽 32MB 覆盖大片长种子的首片+预读。
+		reader.SetReadahead(32 << 20)
+	}
 	// ServeContent 处理 Range/206/416，reader 为 ReadSeeker
 	http.ServeContent(w, r, filepath.Base(f.DisplayPath()),
 		time.Time{}, reader)
+}
+
+// warmHeadTail 起播前并行预热文件头与尾：播放器探
+// 容器索引（mkv cues/mp4 moov 常在尾）要 seek 尾部，
+// 大文件尾片没抓时首帧等整片校验+慢 peer 必超时。
+// 双 reader 各读 1 字节触发对应片最高优先抓取，
+// 不阻塞 dm_start 回包（宿主 START 超时 10s）。
+func warmHeadTail(f *torrent.File) {
+	length := f.Length()
+	if length <= 0 {
+		return
+	}
+	for _, off := range []int64{0, length - 1} {
+		go func(off int64) {
+			defer func() { _ = recover() }()
+			reader := f.NewReader()
+			defer reader.Close()
+			reader.SetReadahead(4 << 20)
+			if _, err := reader.Seek(off, 0); err != nil {
+				return
+			}
+			buf := make([]byte, 1)
+			_, _ = reader.Read(buf)
+		}(off)
+	}
 }
 
 // ---------- 快照 ----------
@@ -324,6 +374,11 @@ func dm_parse(magnet *C.char) *C.char {
 		if err != nil {
 			return errReply("dm_parse: %v", err)
 		}
+		// 源站磁力常不带 tr=，只靠 DHT/PEX 冷启动找
+		// peer 极慢（播放靠首片优先勉强起播，下载整
+		// 文件暴露无遗）。补公共 tracker 与磁力自带
+		// 合并，anacrolix 内部去重。
+		spec.Trackers = append(spec.Trackers, publicTrackers)
 		handle := spec.InfoHash.HexString()
 		eng.mu.Lock()
 		defer eng.mu.Unlock()
@@ -380,7 +435,7 @@ func dm_start(handle *C.char, fileIndex C.int) *C.char {
 		if idx < 0 || idx >= len(files) {
 			return errReply("dm_start: file index %d out of range", idx)
 		}
-		files[idx].Download()
+		warmHeadTail(files[idx])
 		// 同会话同文件复用 token，流地址稳定（切核续播）
 		eng.mu.Lock()
 		token := ""

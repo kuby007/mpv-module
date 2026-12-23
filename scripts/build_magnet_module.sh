@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # 构建磁力模块双 ABI so 并打包 magnet-<version>.zip。
 # 前置：Go >=1.23、Android NDK（ANDROID_NDK_HOME 或 ANDROID_NDK_ROOT）。
-# 产物：dist/magnet-1.1.0.zip（plugin.json + NOTICE + LICENSE(MPL-2.0)
+# 产物：dist/magnet-1.1.1.zip（plugin.json + NOTICE + LICENSE(MPL-2.0)
 #       + lib/arm64-v8a/libmagnet.so + lib/armeabi-v7a/libmagnet.so）
 set -euo pipefail
 cd "$(dirname "$0")/.."
-VERSION="${MAGNET_VERSION:-1.1.0}"
+VERSION="${MAGNET_VERSION:-1.1.1}"
 NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}"
 [ -n "$NDK" ] || { echo "ANDROID_NDK_HOME 未设" >&2; exit 1; }
 TOOLCHAIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"

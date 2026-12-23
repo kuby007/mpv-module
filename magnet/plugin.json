@@ -1,7 +1,7 @@
 {
   "format": 2,
   "name": "magnet",
-  "pluginVersion": "1.1.0",
+  "pluginVersion": "1.1.1",
   "kind": "so",
   "component": "anacrolix-torrent",
   "componentVersion": "1.53.3",

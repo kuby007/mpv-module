@@ -7,7 +7,7 @@ on:
     inputs:
       version:
         description: magnet module version
-        default: "1.1.0"
+        default: "1.1.1"
         required: true
 permissions:
   contents: write
